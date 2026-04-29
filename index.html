@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hidden Homes 🪺 - Wader Nesting Zones Ireland</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+    <!-- DM Sans font — matches campaign site -->
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+
+    <style>
+        /* ── Campaign Design Tokens ── */
+        :root {
+            --bg:         #EBEAE5;
+            --text:       #111111;
+            --green:      #CBE4D3;
+            --dark-green: #1A3D25;
+            --gold:       #C8A84B;
+            --white:      #FFFFFF;
+            --muted:      #666666;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── Header ── */
+        header {
+            background-color: var(--bg);
+            padding: 0.85rem 1.5rem;
+            border-bottom: 1px solid rgba(0,0,0,0.06);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .logo {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--dark-green);
+            letter-spacing: -0.01em;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* ── Season Banner ── */
+        #season-banner {
+            padding: 0.5rem 1rem;
+            text-align: center;
+            font-weight: 600;
+            font-size: 0.8rem;
+            letter-spacing: 0.04em;
+            z-index: 999;
+        }
+
+        .banner-active {
+            background-color: var(--green);
+            color: var(--dark-green);
+            border-bottom: 1px solid rgba(26,61,37,0.15);
+        }
+
+        .banner-inactive {
+            background-color: var(--bg);
+            color: var(--muted);
+            border-bottom: 1px solid rgba(0,0,0,0.06);
+        }
+
+        /* ── Map ── */
+        main {
+            flex: 1;
+            position: relative;
+            display: flex;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background-color: var(--bg);
+        }
+        
+        /* ── Map Filter to warm up the grey tiles to match linen ── */
+        .leaflet-tile-pane {
+            filter: sepia(15%) contrast(95%);
+        }
+
+        /* ── Map Controls ── */
+        .map-controls {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        #location-btn {
+            background-color: var(--dark-green);
+            color: var(--white);
+            border: none;
+            padding: 0.75rem 1.75rem;
+            border-radius: 9999px;
+            font-family: 'DM Sans', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            box-shadow: 0 4px 16px rgba(26,61,37,0.25);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        #location-btn:hover {
+            opacity: 0.85;
+            transform: translateY(-2px);
+        }
+
+        /* ── Alert Panel ── */
+        #alert-panel {
+            background-color: var(--white);
+            border: 2px solid var(--gold);
+            padding: 1rem 1.25rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            display: none;
+            animation: slideUp 0.3s ease-out;
+            font-size: 0.875rem;
+            line-height: 1.5;
+        }
+
+        #alert-panel strong {
+            color: var(--dark-green);
+            display: block;
+            margin-bottom: 0.25rem;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to   { transform: translateY(0);    opacity: 1; }
+        }
+
+        /* ── Info Sidebar / Drawer ── */
+        #info-panel {
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 340px;
+            background: var(--white);
+            z-index: 1001;
+            box-shadow: -4px 0 20px rgba(0,0,0,0.08);
+            padding: 2rem 1.75rem;
+            transform: translateX(100%);
+            transition: transform 0.3s ease-in-out;
+            overflow-y: auto;
+        }
+
+        #info-panel.open { transform: translateX(0); }
+
+        .close-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: var(--bg);
+            border: none;
+            font-size: 1.25rem;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+        .close-btn:hover { background: var(--green); color: var(--dark-green); }
+
+        .panel-content h2 {
+            color: var(--dark-green);
+            font-size: 1.4rem;
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.5rem;
+        }
+
+        .panel-content .meta {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--gold);
+            margin-bottom: 1.5rem;
+        }
+
+        .panel-content .section {
+            margin-bottom: 1.25rem;
+            padding-bottom: 1.25rem;
+            border-bottom: 1px solid rgba(0,0,0,0.06);
+        }
+        .panel-content .section:last-child { border-bottom: none; }
+
+        .panel-content h3 {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: var(--muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .panel-content p {
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: var(--text);
+        }
+
+        .tip-box {
+            background-color: var(--green);
+            border-radius: 12px;
+            padding: 0.9rem 1rem;
+            font-size: 0.9rem;
+            font-style: italic;
+            color: var(--dark-green);
+            line-height: 1.55;
+        }
+
+        /* ── Risk badge ── */
+        .risk-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .risk-High   { background: rgba(200,168,75,0.15); color: #7a5200; }
+        .risk-Medium { background: var(--green); color: var(--dark-green); }
+
+        /* ── Legend ── */
+        .legend {
+            background: var(--white);
+            padding: 0.75rem 1rem;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            font-size: 0.78rem;
+            font-weight: 500;
+            line-height: 1.5;
+            position: absolute;
+            bottom: 2rem;
+            right: 1rem;
+            z-index: 1000;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.35rem;
+        }
+        .legend-item:last-child { margin-bottom: 0; }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: #3b82f6;
+            border: 2px solid var(--white);
+            flex-shrink: 0;
+        }
+
+        /* ── Leaflet popup overrides ── */
+        .leaflet-popup-content-wrapper {
+            border-radius: 16px !important;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12) !important;
+            font-family: 'DM Sans', sans-serif !important;
+        }
+        .leaflet-popup-tip { background: var(--white) !important; }
+
+        /* ── Mobile ── */
+        @media (max-width: 768px) {
+            #info-panel {
+                width: 100%;
+                height: 50%;
+                top: auto;
+                transform: translateY(100%);
+                border-radius: 20px 20px 0 0;
+                box-shadow: 0 -4px 20px rgba(0,0,0,0.08);
+            }
+            #info-panel.open { transform: translateY(0); }
+            .legend { bottom: auto; top: 1rem; right: 1rem; }
+            #location-btn { font-size: 0.85rem; padding: 0.65rem 1.4rem; }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">Hidden Homes 🪺</div>
+    </header>
+
+    <div id="season-banner"></div>
+
+    <main>
+        <div id="map"></div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color"
+                    style="background: rgba(200, 134, 10, 0.4); border: 2px solid var(--warm-amber);"></div>
+                <span>Nesting Zone</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot"></div>
+                <span>Your Location</span>
+            </div>
+        </div>
+
+        <div class="map-controls">
+            <div id="alert-panel">
+                <strong>⚠️ Near a Hidden Home</strong>
+                <p style="font-size: 0.875rem; margin-top: 0.25rem;">Keep dogs on lead. Stay on marked paths to protect
+                    ground-nesting birds.</p>
+            </div>
+            <button id="location-btn">📍 Find My Location</button>
+        </div>
+
+        <div id="info-panel">
+            <button class="close-btn" onclick="closePanel()">&times;</button>
+            <div id="panel-body" class="panel-content">
+                <!-- Content injected by JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <script>
+        // --- Data ---
+        const nestingZones = [
+            {
+                id: 1,
+                name: "Shannon Callows",
+                species: ["Curlew", "Lapwing", "Redshank"],
+                risk: "High",
+                center: [53.15, -8.05],
+                radius: 5000, // meters
+                tip: "Avoid walking through tall grass near the riverbanks."
+            },
+            {
+                id: 2,
+                name: "Wexford Slobs",
+                species: ["Greenland White-fronted Goose", "Lapwing"],
+                risk: "Medium",
+                center: [52.35, -6.42],
+                radius: 4000,
+                tip: "Use the designated bird hides for viewing."
+            },
+            {
+                id: 3,
+                name: "Connemara Coastline",
+                species: ["Ringed Plover", "Oystercatcher"],
+                risk: "High",
+                center: [53.50, -10.00],
+                radius: 3500,
+                tip: "Watch your step on shingle beaches where nests are camouflaged."
+            },
+            {
+                id: 4,
+                name: "Donegal Estuaries",
+                species: ["Dunlin", "Redshank"],
+                risk: "Medium",
+                center: [54.95, -8.35],
+                radius: 4500,
+                tip: "Keep distance from mudflats during low tide."
+            },
+            {
+                id: 5,
+                name: "Kerry Uplands",
+                species: ["Golden Plover", "Curlew"],
+                risk: "High",
+                center: [52.05, -9.65],
+                radius: 6000,
+                tip: "Stick to the main hiking trails in boggy areas."
+            }
+        ];
+
+        // --- Initialization ---
+        // Bounding box covering the full island of Ireland incl. Belfast / Northern Ireland
+        const irelandBounds = L.latLngBounds(
+            L.latLng(51.3, -10.8),  // SW corner
+            L.latLng(55.5, -5.3)    // NE corner (covers Belfast & north coast)
+        );
+
+        const map = L.map('map', {
+            zoomControl: false,
+            maxBounds: irelandBounds,
+            maxBoundsViscosity: 1.0,   // hard stop – no rubber-banding outside Ireland
+            minZoom: 6,                // can't zoom out beyond full-island view
+            maxZoom: 16
+        }).setView([53.5, -8], 7);
+
+        // Use CartoDB Positron for a clean, minimalist basemap that fits the theme better
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        L.control.zoom({ position: 'topleft' }).addTo(map);
+
+        // --- Ireland-only mask (fetched from real OSM data) ---
+        // We create an inverted polygon: world rectangle minus Ireland shape,
+        // so only Ireland's map tiles are visible. The mask is styled as the campaign background.
+        function applyIrelandMask(geojson) {
+            const worldRing = [[90, -180], [90, 180], [-90, 180], [-90, -180]];
+
+            function geoToLeaflet(ring) {
+                return ring.map(([lng, lat]) => [lat, lng]);
+            }
+
+            let rings = [];
+            if (geojson.type === 'Polygon') {
+                rings = geojson.coordinates.map(geoToLeaflet);
+            } else if (geojson.type === 'MultiPolygon') {
+                geojson.coordinates.forEach(poly => {
+                    poly.forEach(ring => rings.push(geoToLeaflet(ring)));
+                });
+            }
+
+            L.polygon([worldRing, ...rings], {
+                color: 'rgba(200, 168, 75, 0.6)', // Campaign Gold for the coastline
+                weight: 1.5,
+                fillColor: '#EBEAE5',             // Campaign Linen Background for the ocean
+                fillOpacity: 1,
+                interactive: false,
+                smoothFactor: 2
+            }).addTo(map);
+        }
+
+        // Load the island of Ireland boundary from local GeoJSON
+        // (Republic of Ireland + Northern Ireland / Belfast combined)
+        fetch('./ireland.geojson')
+            .then(r => r.json())
+            .then(geojson => applyIrelandMask(geojson))
+            .catch(err => console.warn('Could not load Ireland boundary:', err));
+
+        // --- Season Logic ---
+        const now = new Date();
+        const month = now.getMonth(); // 0-indexed (0 = Jan, 2 = Mar, 6 = Jul)
+        const isSeasonActive = month >= 2 && month <= 6;
+        const banner = document.getElementById('season-banner');
+
+        if (isSeasonActive) {
+            banner.className = 'banner-active';
+            banner.innerHTML = '🪺 Wader Season Active: March – July. Nesting zones are live.';
+        } else {
+            banner.className = 'banner-inactive';
+            banner.innerHTML = 'Wader Season Inactive. Zones shown for reference only.';
+        }
+
+        // --- Custom logo icon ---
+        const logoIcon = L.icon({
+            iconUrl: './logo.png',
+            iconSize:     [48, 48],   // display size
+            iconAnchor:   [24, 24],   // centre of the icon
+            popupAnchor:  [0, -28],   // popup opens above icon
+        });
+
+        // --- Map Features ---
+        const zoneLayers = [];
+        nestingZones.forEach(zone => {
+            // Faint zone radius ring (keeps the area visible)
+            L.circle(zone.center, {
+                color: '#1A3D25',
+                fillColor: '#C8A84B',
+                fillOpacity: 0.12,
+                weight: 1.5,
+                dashArray: '6 4',
+                radius: zone.radius
+            }).addTo(map);
+
+            // Logo marker at zone centre
+            const marker = L.marker(zone.center, { icon: logoIcon }).addTo(map);
+
+            marker.on('click', () => openPanel(zone));
+
+            marker.bindPopup(`
+                <div style="font-family: 'DM Sans', sans-serif; padding: 4px 0;">
+                    <strong style="color: #1A3D25; font-size: 1rem;">${zone.name}</strong><br>
+                    <span style="color: #666; font-size: 0.8rem;">Risk Level: <strong>${zone.risk}</strong></span>
+                </div>
+            `);
+
+            zoneLayers.push({ marker, data: zone });
+        });
+
+        // --- Panel Logic ---
+        const infoPanel = document.getElementById('info-panel');
+        const panelBody = document.getElementById('panel-body');
+
+        function openPanel(zone) {
+            panelBody.innerHTML = `
+                <h2>${zone.name}</h2>
+                <div class="meta">Active: March – July</div>
+                
+                <div class="section">
+                    <h3>Bird Species</h3>
+                    <p>${zone.species.join(', ')}</p>
+                </div>
+
+                <div class="section">
+                    <h3>Risk Level</h3>
+                    <p><strong>${zone.risk}</strong></p>
+                </div>
+
+                <div class="section">
+                    <h3>Action Tip</h3>
+                    <div class="tip-box">
+                        "${zone.tip}"
+                    </div>
+                </div>
+            `;
+            infoPanel.classList.add('open');
+        }
+
+        function closePanel() {
+            infoPanel.classList.remove('open');
+        }
+
+        // --- Geolocation ---
+        const locationBtn = document.getElementById('location-btn');
+        const alertPanel = document.getElementById('alert-panel');
+        let userMarker = null;
+
+        locationBtn.addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                alert("Geolocation is not supported by your browser");
+                return;
+            }
+
+            locationBtn.innerText = "⌛ Finding you...";
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const { latitude, longitude } = position.coords;
+                    const userLatLng = [latitude, longitude];
+
+                    if (userMarker) {
+                        userMarker.setLatLng(userLatLng);
+                    } else {
+                        userMarker = L.circleMarker(userLatLng, {
+                            radius: 8,
+                            fillColor: '#1A3D25', // Campaign Dark Green for user location
+                            color: '#fff',
+                            weight: 2,
+                            opacity: 1,
+                            fillOpacity: 1
+                        }).addTo(map);
+                    }
+
+                    // Clamp flyTo so we stay within Irish bounds
+                    const clampedLatLng = irelandBounds.contains(userLatLng)
+                        ? userLatLng
+                        : irelandBounds.getCenter();
+                    map.flyTo(clampedLatLng, 12);
+                    locationBtn.innerHTML = "📍 Find My Location";
+
+                    checkProximity(userLatLng);
+                },
+                (error) => {
+                    console.error(error);
+                    alert("Unable to retrieve your location");
+                    locationBtn.innerHTML = "📍 Find My Location";
+                }
+            );
+        });
+
+        function checkProximity(userLatLng) {
+            let isNear = false;
+            const userPoint = L.latLng(userLatLng);
+
+            nestingZones.forEach(zone => {
+                const zoneCenter = L.latLng(zone.center);
+                const distance = userPoint.distanceTo(zoneCenter);
+
+                // Within zone radius + 200m buffer
+                if (distance <= (zone.radius + 200)) {
+                    isNear = true;
+                }
+            });
+
+            if (isNear) {
+                alertPanel.style.display = 'block';
+            } else {
+                alertPanel.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+
+</html>
